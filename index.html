@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>آزمایشگاه آینه‌ها</title>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f4f6fb;--card:#fff;--tx:#1b2333;--mu:#5d6b85;--ac:#3b6cf6;--ok:#12a150;--bad:#d93a3a;--bd:#d9e0ee;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1420;--card:#1a2130;--tx:#eef2fb;--mu:#9aa8c4;--ac:#6f93ff;--ok:#3ddc84;--bad:#ff6b6b;--bd:#2c374d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1420;--card:#1a2130;--tx:#eef2fb;--mu:#9aa8c4;--ac:#6f93ff;--ok:#3ddc84;--bad:#ff6b6b;--bd:#2c374d;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:Vazirmatn,Tahoma,sans-serif;line-height:1.7;padding:12px;max-width:520px;margin-inline:auto}
+h1{font-size:1.2rem;margin:4px 0 2px;text-align:center}
+.sub{text-align:center;color:var(--mu);font-size:.85rem;margin:0 0 10px}
+.mirror{width:min(88vw,56vh,440px);aspect-ratio:1;margin:8px auto;border-radius:50%;border:8px solid #b9c2d6;box-shadow:0 0 0 3px var(--bd),0 8px 24px rgba(0,0,0,.25);overflow:hidden;background:#000}
+canvas{width:100%;height:100%;display:block}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:10px 12px;margin:8px 0}
+.row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+button{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:8px 14px;border-radius:10px;cursor:pointer;flex:1 1 auto}
+button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+button.ok{background:var(--ok);color:#fff}button.bad{background:var(--bad);color:#fff}
+input[type=range]{width:100%;accent-color:var(--ac)}
+.info{font-size:.92rem;min-height:3.2em}
+.hide{display:none}
+.small{font-size:.8rem;color:var(--mu)}
+.score{display:flex;justify-content:space-around;font-weight:700}
+label{font-size:.85rem;color:var(--mu)}
+</style>
+</head>
+<body>
+<h1>🪞 آزمایشگاه آینه‌ها</h1>
+<p class="sub">گوشی را به آینه تبدیل کن و اشیا را از پشت آن ببین</p>
+
+<div class="mirror"><canvas id="c" width="600" height="600"></canvas></div>
+
+<div class="card">
+  <div class="row">
+    <button id="start" class="on">📷 روشن کردن دوربین</button>
+    <button id="cam">🔄 تعویض دوربین</button>
+    <button id="snap">📸 عکس با دوربین گوشی</button><input type="file" id="file" accept="image/*" capture="environment" class="hide">
+  </div>
+  <p class="small" id="camMsg" style="margin:6px 0 0;text-align:center">تا دوربین روشن نشده، یک صحنه نمایشی دیده می‌شود.</p>
+</div>
+
+<div class="row">
+  <button id="modeFree" class="on">🔬 حالت آزاد</button>
+  <button id="modeQuiz">🎯 حالت چالش</button>
+</div>
+
+<div id="freeBox">
+  <div class="card">
+    <div class="row" id="tabs">
+      <button data-m="0" class="on">تخت</button>
+      <button data-m="1">محدب</button>
+      <button data-m="2">مقعر</button>
+    </div>
+    <div id="dBox" class="hide" style="margin-top:10px">
+      <label>فاصله جسم از آینه مقعر: <b id="dv"></b></label>
+      <input type="range" id="d" min="0" max="1.2" step="0.01" value="0.25">
+      <div class="row small" style="justify-content:space-between"><span>نزدیک</span><span>کانون F ▲ ۰٫۵</span><span>مرکز انحنا C ▲ ۱</span><span>دور</span></div>
+    </div>
+  </div>
+  <div class="card info" id="info"></div>
+</div>
+
+<div id="quizBox" class="hide">
+  <div class="card">
+    <div class="score"><span>امتیاز: <b id="sc">0</b></span><span>پیاپی: <b id="st">0</b></span></div>
+    <p style="text-align:center;margin:6px 0">این آینه‌ی مرموز از چه نوعی است؟ خودت و اشیای اطراف را در آن ببین!</p>
+    <div class="row" id="guess">
+      <button data-g="0">تخت</button><button data-g="1">محدب</button><button data-g="2">مقعر</button>
+    </div>
+  </div>
+  <div class="card info" id="qInfo">حدس بزن…</div>
+  <button id="next" class="hide on" style="width:100%">سؤال بعدی ➜</button>
+</div>
+
+<div class="card small"><label><input type="checkbox" id="flip" checked> وارونگی چپ و راست (مثل آینه واقعی)</label></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const cv=$('c'),gl=cv.getContext('webgl');
+const NAMES=['تخت','محدب','مقعر'];
+let mode=0,dist=0.25,quiz=false,flip=-1,facing='environment',stream=null;
+const video=document.createElement('video');video.playsInline=true;video.muted=true;
+
+// ---- WebGL ----
+const vs='attribute vec2 a;varying vec2 p;void main(){p=a;gl_Position=vec4(a,0.,1.);}';
+const fs=`precision mediump float;varying vec2 p;uniform sampler2D t;uniform int m;uniform float d;uniform vec2 cr;uniform float fl;
+void main(){float r2=dot(p,p);vec2 s;
+if(m==0)s=p*0.6;else if(m==1)s=p*(0.8+0.2*r2);else s=p*0.6*(1.0-d/0.5);
+s.x*=fl;vec2 uv=0.5+0.5*s*cr;gl_FragColor=texture2D(t,uv);}`;
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o}
+const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr);
+const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+const loc=gl.getAttribLocation(pr,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
+[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T].forEach(k=>gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE));
+[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER].forEach(k=>gl.texParameteri(gl.TEXTURE_2D,k,gl.LINEAR));
+gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+const U=n=>gl.getUniformLocation(pr,n);
+
+// ---- demo scene ----
+const dc=document.createElement('canvas');dc.width=dc.height=512;const x=dc.getContext('2d');
+function demo(t){
+  const g=x.createLinearGradient(0,0,512,512);g.addColorStop(0,'#74b9ff');g.addColorStop(1,'#ffeaa7');
+  x.fillStyle=g;x.fillRect(0,0,512,512);
+  x.strokeStyle='rgba(0,0,0,.25)';x.lineWidth=2;
+  for(let i=0;i<=512;i+=64){x.beginPath();x.moveTo(i,0);x.lineTo(i,512);x.moveTo(0,i);x.lineTo(512,i);x.stroke()}
+  x.fillStyle='#d63031';x.font='bold 300px Tahoma';x.textAlign='center';x.fillText('F',200,360);
+  x.fillStyle='#00b894';x.beginPath();x.arc(380+Math.sin(t/700)*60,150+Math.cos(t/900)*40,40,0,7);x.fill();
+  x.fillStyle='#2d3436';x.font='40px sans-serif';x.fillText('→ راست',400,460);
+}
+
+// ---- main loop ----
+function frame(t){
+  let src=dc,cr=[1,1];
+  if(photo&&!stream){src=photo;const w=photo.naturalWidth,h=photo.naturalHeight;cr=w>=h?[h/w,1]:[1,w/h];}
+  else if(stream&&video.readyState>=2&&video.videoWidth){
+    src=video;const w=video.videoWidth,h=video.videoHeight;
+    cr=w>=h?[h/w,1]:[1,w/h];
+  }else demo(t);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);
+  gl.uniform1i(U('m'),mode);gl.uniform1f(U('d'),dist);gl.uniform2f(U('cr'),cr[0],cr[1]);gl.uniform1f(U('fl'),flip);
+  gl.viewport(0,0,cv.width,cv.height);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+let photo=null;
+$('snap').onclick=()=>$('file').click();
+$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();im.onload=()=>{photo=im;$('camMsg').textContent='عکس گرفته شد 📸 حالا آینه‌ها را روی آن امتحان کن. برای عکس تازه دوباره بزن.'};im.src=URL.createObjectURL(f)};
+// ---- camera ----
+async function startCam(){
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:false});
+    video.srcObject=stream;await video.play();
+    $('camMsg').textContent='دوربین روشن است ✅ گوشی را مقابل اشیا بگیر.';
+    $('start').textContent='📷 دوربین روشن است';
+  }catch(e){
+    stream=null;
+    $('camMsg').textContent='دسترسی به دوربین ممکن نشد (اجازه یا HTTPS لازم است). صحنه نمایشی نشان داده می‌شود.';
+  }
+}
+$('start').onclick=startCam;
+$('cam').onclick=()=>{facing=facing==='user'?'environment':'user';startCam()};
+$('flip').onchange=e=>flip=e.target.checked?-1:1;
+flip=-1;
+
+// ---- free mode ----
+function conInfo(d){
+  if(d<0.45)return'درون کانون: تصویر مجازی، سر‌راست و بزرگ‌تر از جسم (مثل آینه آرایش).';
+  if(d<=0.55)return'روی کانون: پرتوها موازی بازمی‌تابند و تصویر مشخصی تشکیل نمی‌شود.';
+  if(d<0.97)return'بین کانون و مرکز انحنا: تصویر حقیقی، وارونه و بزرگ‌تر از جسم.';
+  if(d<=1.03)return'روی مرکز انحنا: تصویر حقیقی، وارونه و هم‌اندازه با جسم.';
+  return'دورتر از مرکز انحنا: تصویر حقیقی، وارونه و کوچک‌تر از جسم.';
+}
+function updInfo(){
+  $('dBox').classList.toggle('hide',mode!==2);
+  $('dv').textContent=dist.toFixed(2);
+  $('info').textContent=[
+    'آینه تخت: تصویر مجازی، سر‌راست و هم‌اندازه با جسم؛ چپ و راست عوض می‌شود.',
+    'آینه محدب: تصویر مجازی، سر‌راست و کوچک‌تر؛ میدان دید وسیع است (مثل آینه کنار ماشین).',
+    conInfo(dist)][mode];
+}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
+  mode=+b.dataset.m;document.querySelectorAll('#tabs button').forEach(k=>k.classList.toggle('on',k===b));updInfo()});
+$('d').oninput=e=>{dist=+e.target.value;updInfo()};
+updInfo();
+
+// ---- quiz mode ----
+let hidden=0,answered=false,score=0,streak=0;
+function newQ(){
+  hidden=Math.floor(Math.random()*3);answered=false;
+  mode=hidden;dist=Math.random()<.5?0.1+Math.random()*0.25:0.65+Math.random()*0.5;
+  $('qInfo').textContent='حدس بزن…';$('next').classList.add('hide');
+  document.querySelectorAll('#guess button').forEach(b=>b.className='');
+}
+document.querySelectorAll('#guess button').forEach(b=>b.onclick=()=>{
+  if(answered)return;answered=true;const g=+b.dataset.g;
+  const t=[
+    'آینه تخت است: تصویر هم‌اندازه و سر‌راست.',
+    'آینه محدب است: تصویر کوچک‌تر با میدان دید وسیع.',
+    'آینه مقعر است: '+conInfo(dist)][hidden];
+  if(g===hidden){score+=10+streak*2;streak++;b.classList.add('ok');$('qInfo').textContent='🎉 درست! '+t}
+  else{streak=0;b.classList.add('bad');
+    document.querySelector(`#guess [data-g="${hidden}"]`).classList.add('ok');
+    $('qInfo').textContent='❌ نه! پاسخ درست: '+NAMES[hidden]+'. '+t}
+  $('sc').textContent=score;$('st').textContent=streak;$('next').classList.remove('hide');
+});
+$('next').onclick=newQ;
+
+function setQuiz(q){
+  quiz=q;$('modeFree').classList.toggle('on',!q);$('modeQuiz').classList.toggle('on',q);
+  $('freeBox').classList.toggle('hide',q);$('quizBox').classList.toggle('hide',!q);
+  if(q)newQ();else{
+    const a=document.querySelector('#tabs .on');mode=+a.dataset.m;dist=+$('d').value;updInfo()}
+}
+$('modeFree').onclick=()=>setQuiz(false);
+$('modeQuiz').onclick=()=>setQuiz(true);
+</script>
+</body>
+</html>
